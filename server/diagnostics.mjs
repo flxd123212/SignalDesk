@@ -22,8 +22,10 @@ export function validationResult(job) {
   if (!job) return null;
   const kind = job.validation?.kind || 'build';
   let summary = job.status === 'running' ? '正在执行' : job.status === 'cancelled' ? '已取消，验证未完成' : job.status === 'failed' ? '未通过' : kind === 'configure' ? 'CMake 配置完成；可以开始编译' : kind === 'test-build' ? '测试固件编译通过；未执行测试用例' : kind === 'build' ? '工程编译通过；尚未验证设备运行' : '测试命令完成；用例数量未识别';
-  const matches = [...job.output.matchAll(/(\d+)% tests passed,\s*(\d+) tests failed out of\s*(\d+)/gi)], last = matches.at(-1);
-  const tests = last ? { total: Number(last[3]), failed: Number(last[2]), passed: Number(last[3]) - Number(last[2]) } : null;
+  // CTest can omit the zero-failure clause on successful runs.
+  const matches = [...job.output.matchAll(/\b(\d+)% tests passed(?:,\s*(\d+) tests failed)? out of\s*(\d+)/gi)], last = matches.at(-1);
+  const failed = Number(last?.[2] ?? 0);
+  const tests = last && (last[2] !== undefined || last[1] === '100') ? { total: Number(last[3]), failed, passed: Number(last[3]) - failed } : null;
   if (kind === 'test' && tests && ['succeeded', 'failed'].includes(job.status)) summary = `${tests.passed}/${tests.total} 个用例通过${tests.failed ? `，${tests.failed} 个失败` : ''}${job.status === 'failed' && !tests.failed ? '；测试命令异常退出' : ''}`;
   if (kind === 'test' && (tests?.total === 0 || /No tests were found/i.test(job.output))) summary = '未发现测试用例，不能判定通过';
   const sourceState = job.validation?.sourceState;

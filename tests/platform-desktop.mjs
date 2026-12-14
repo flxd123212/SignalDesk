@@ -7,7 +7,7 @@ import { electronExecutable, packagedExecutable } from '../desktop/platform.cjs'
 
 const packaged = process.env.SIGNALDESK_TEST_PACKAGED === '1', root = process.cwd();
 const executablePath = process.env.SIGNALDESK_TEST_EXE || (packaged ? packagedExecutable(root) : electronExecutable(root));
-const directory = await fs.mkdtemp(path.join(os.tmpdir(), 'signaldesk-platform-desktop-'));
+const directory = await fs.mkdtemp(path.join(await fs.realpath(os.tmpdir()), 'signaldesk-platform-desktop-'));
 const env = { ...process.env, SIGNALDESK_USER_DATA: directory }; delete env.ELECTRON_RUN_AS_NODE;
 const launch = () => electron.launch({ executablePath, args: packaged ? [] : [root], cwd: root, env, timeout: 60000 });
 let desktop;

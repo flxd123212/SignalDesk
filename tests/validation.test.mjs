@@ -14,7 +14,7 @@ import { sourceFingerprint } from '../server/validation-sources.mjs';
 
 const cmake = 'cmake_minimum_required(VERSION 3.20)\nproject(SignalDeskValidation C)\nenable_testing()\nadd_executable(sample src/main.c)\nadd_test(NAME arithmetic COMMAND sample)\n';
 async function fixture(t, files = { 'CMakeLists.txt': cmake, 'src/main.c': 'int main(void) { return 0; }\n' }) {
-  const directory = await fs.mkdtemp(path.join(os.tmpdir(), 'signaldesk-validation-')), root = path.join(directory, 'project');
+  const directory = await fs.mkdtemp(path.join(await fs.realpath(os.tmpdir()), 'signaldesk-validation-')), root = path.join(directory, 'project');
   for (const [filename, value] of Object.entries(files)) { await fs.mkdir(path.dirname(path.join(root, filename)), { recursive: true }); await fs.writeFile(path.join(root, filename), value); }
   const hub = new DeviceHub({ directory: path.join(directory, 'sessions') }), registry = new AgentRegistry(hub, root), logs = [];
   await registry.configure({ buildPreset: 'cmake' });
@@ -37,6 +37,8 @@ test('verification distinguishes compilation, executed tests, no tests and cance
   assert.match(validationResult({ ...job, validation: { kind: 'test-build' } }).summary, /未执行测试用例/);
   const ctest = validationResult({ ...job, output: '50% tests passed, 1 tests failed out of 2', status: 'failed', validation: { kind: 'test' } });
   assert.deepEqual(ctest.tests, { total: 2, passed: 1, failed: 1 }); assert.match(ctest.summary, /1 个失败/);
+  const passed = validationResult({ ...job, output: '100% tests passed out of 3', validation: { kind: 'test' } });
+  assert.deepEqual(passed.tests, { total: 3, passed: 3, failed: 0 });
   assert.match(validationResult({ ...job, output: 'No tests were found!!!', validation: { kind: 'test' } }).summary, /不能判定通过/);
   assert.match(validationResult({ ...job, output: '100% tests passed, 0 tests failed out of 2', status: 'cancelled', validation: { kind: 'test' } }).summary, /已取消/);
   assert.match(validationResult({ ...job, validation: { kind: 'build', sourceState: 'changed' } }).summary, /需要重新验证/);
@@ -121,7 +123,7 @@ test('real C compiler and CTest report passing builds, failing tests and source 
     await call('/ai/config', { root, buildPreset: 'cmake' });
     let job = await run('configure'); assert.equal(job.status, 'succeeded', job.output);
     job = await run('build'); assert.equal(job.status, 'succeeded', job.output); assert.equal(job.validation.sourceState, 'unchanged');
-    job = await run('test', 'ctest'); assert.equal(job.tests.total, 1); assert.equal(job.tests.passed, 1); assert.equal(job.status, 'succeeded');
+    job = await run('test', 'ctest'); assert.deepEqual(job.tests, {total: 1, passed: 1, failed: 0}, job.output); assert.equal(job.status, 'succeeded', job.output);
     await fs.writeFile(path.join(root, 'src/main.c'), 'int main(void) { return 1; }\n');
     await assert.rejects(call('/validation/prepare', { kind: 'test', choiceId: 'ctest' }), /不能用旧程序/);
     job = await run('build'); assert.equal(job.status, 'succeeded', job.output);

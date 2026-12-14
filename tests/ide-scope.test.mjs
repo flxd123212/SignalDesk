@@ -8,7 +8,7 @@ import { once } from 'node:events';
 import { startServer } from '../server/index.mjs';
 
 async function fixture(t) {
-  const directory = await fs.mkdtemp(path.join(os.tmpdir(), 'signaldesk-ide-scope-'));
+  const directory = await fs.mkdtemp(path.join(await fs.realpath(os.tmpdir()), 'signaldesk-ide-scope-'));
   const runtime = await startServer({ port: 0, autoDemo: false, directory: path.join(directory, 'sessions'), listPorts: async () => [] });
   t.after(async () => { await runtime.close(); await fs.rm(directory, { recursive: true, force: true, maxRetries: 5 }); });
   async function call(route, body) {
@@ -25,8 +25,13 @@ test('workbench shutdown releases a browser preconnection with no HTTP request',
   const socket = net.connect(Number(new URL(runtime.address).port), '127.0.0.1');
   try {
     await once(socket, 'connect');
-    const closed = once(socket, 'close');
-    await runtime.close(); await closed;
+    // A server closing an idle connection can send a reset on macOS. Still require close.
+    const closed = new Promise((resolve, reject) => {
+      socket.once('close', resolve);
+      socket.once('error', error => { if (error.code !== 'ECONNRESET') reject(error); });
+    });
+    await Promise.all([runtime.close(), closed]);
+    assert.equal(socket.destroyed, true);
   } finally { socket.destroy(); }
 });
 

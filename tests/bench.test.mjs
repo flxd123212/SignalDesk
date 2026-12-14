@@ -102,7 +102,8 @@ test('clangd returns diagnostics and symbols from a bound compilation database',
     t.skip('clangd unavailable');
     return;
   }
-  const root = await fs.mkdtemp(path.join(os.tmpdir(), 'signaldesk-clangd-'));
+  // The compilation database and clangd document URIs must use the same absolute paths.
+  const root = await fs.mkdtemp(path.join(await fs.realpath(os.tmpdir()), 'signaldesk-clangd-'));
   t.after(() => fs.rm(root, { recursive: true, force: true }));
   const file = path.join(root, 'main.c'),
     other = path.join(root, 'other.c');
@@ -127,7 +128,8 @@ test('clangd returns diagnostics and symbols from a bound compilation database',
     locations.some((d) => ['other.c', 'sensor.h'].includes(d.path)),
     JSON.stringify(locations),
   );
-  assert.ok((await clangQuery(w, { ...options, mode: 'references' })).some((d) => d.path === 'other.c'));
+  const references = await clangQuery(w, { ...options, mode: 'references' });
+  assert.ok(references.some((d) => d.path === 'other.c'), JSON.stringify(references));
 });
 test('probe rejects invalid target and commands without an active session', async () => {
   const p = new ProbeSession();

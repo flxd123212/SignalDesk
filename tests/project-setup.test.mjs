@@ -15,7 +15,7 @@ import { startServer } from '../server/index.mjs';
 
 const firmware = '#include <Arduino.h>\nconstexpr uint32_t kSamplePeriodUs = 5000;\nvoid setup(){ Serial.begin(230400); }\nvoid loop(){ Serial.print(1); Serial.print(","); Serial.println(2); }\n';
 async function fixture(t, files = { 'platformio.ini': '[platformio]\ndefault_envs = sensor\n[env:sensor]\nboard = esp32-s3-devkitc-1\nmonitor_speed = 230400\n', 'src/main.cpp': firmware }) {
-  const directory = await fs.mkdtemp(path.join(os.tmpdir(), 'signaldesk-project-')), root = path.join(directory, 'firmware');
+  const directory = await fs.mkdtemp(path.join(await fs.realpath(os.tmpdir()), 'signaldesk-project-')), root = path.join(directory, 'firmware');
   for (const [file, text] of Object.entries(files)) { await fs.mkdir(path.dirname(path.join(root, file)), { recursive: true }); await fs.writeFile(path.join(root, file), text); }
   const hub = new DeviceHub({ directory: path.join(directory, 'sessions'), Port: SerialPortMock }), registry = new AgentRegistry(hub, root), workspace = new WorkspaceStore(path.join(directory, 'devices.json'), hub);
   let ports = [];
