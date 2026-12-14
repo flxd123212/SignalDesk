@@ -10,7 +10,7 @@
 | --- | --- | --- |
 | Windows x64 | NSIS 安装包、Portable EXE | windows-2022 |
 | Linux x64 | AppImage、deb | ubuntu-24.04 |
-| macOS Apple Silicon | DMG、ZIP | macos-15 |
+| macOS Apple Silicon | DMG、ZIP | macos-26 |
 | macOS Intel | DMG、ZIP | macos-15-intel |
 
 Linux ARM64 可在对应主机尝试源码运行，但未加入当前构建矩阵。没有配置 Apple 开发者签名或公证凭据；macOS 产物不能宣传为已签名、公证的正式发行版。

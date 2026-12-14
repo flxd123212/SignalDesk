@@ -109,6 +109,12 @@ test('real C compiler and CTest report passing builds, failing tests and source 
   const { root, directory } = await fixture(t), runtime = await startServer({ port: 0, autoDemo: false, directory: path.join(directory, 'http', 'sessions'), listPorts: async () => [] });
   const call = async (route, data) => { const response = await fetch(`${runtime.address}/api${route}`, data ? { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(data) } : {}); const result = await response.json(); if (!response.ok) throw new Error(result.error); return result; };
   const results = [];
+  async function editAfterBuild(content) {
+    // macOS Make can compare timestamps at whole-second precision.
+    // Ensure the modified source is newer than the preceding object file.
+    if (process.platform === 'darwin') await delay(1001 - Date.now() % 1000);
+    await fs.writeFile(path.join(root, 'src/main.c'), content);
+  }
   const run = async (kind, choiceId) => {
     const plan = await call('/validation/prepare', { kind, choiceId }), started = await call('/validation/execute', { id: plan.id, confirm: true });
     let state = started;
@@ -124,11 +130,11 @@ test('real C compiler and CTest report passing builds, failing tests and source 
     let job = await run('configure'); assert.equal(job.status, 'succeeded', job.output);
     job = await run('build'); assert.equal(job.status, 'succeeded', job.output); assert.equal(job.validation.sourceState, 'unchanged');
     job = await run('test', 'ctest'); assert.deepEqual(job.tests, {total: 1, passed: 1, failed: 0}, job.output); assert.equal(job.status, 'succeeded', job.output);
-    await fs.writeFile(path.join(root, 'src/main.c'), 'int main(void) { return 1; }\n');
+    await editAfterBuild('int main(void) { return 1; }\n');
     await assert.rejects(call('/validation/prepare', { kind: 'test', choiceId: 'ctest' }), /不能用旧程序/);
     job = await run('build'); assert.equal(job.status, 'succeeded', job.output);
-    job = await run('test', 'ctest'); assert.equal(job.status, 'failed'); assert.equal(job.tests.failed, 1);
-    await fs.writeFile(path.join(root, 'src/main.c'), 'int main(void) {\n  return missing_value;\n}\n');
+    job = await run('test', 'ctest'); assert.equal(job.status, 'failed', job.output); assert.equal(job.tests.failed, 1);
+    await editAfterBuild('int main(void) {\n  return missing_value;\n}\n');
     job = await run('build'); assert.equal(job.status, 'failed'); assert.ok(job.diagnostics.some(item => item.path === 'src/main.c' && item.line === 2), job.output);
     assert.equal((await call('/validation/state')).history.length, 6);
     await fs.mkdir('artifacts', { recursive: true }); await fs.writeFile('artifacts/validation-compiler-results.json', JSON.stringify(results, null, 2));

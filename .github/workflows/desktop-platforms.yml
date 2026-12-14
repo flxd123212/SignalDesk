@@ -19,15 +19,15 @@ jobs:
             package: win
           - os: ubuntu-24.04
             package: linux
-          - os: macos-15
+          - os: macos-26
             package: mac
           - os: macos-15-intel
             package: mac
     env:
       CSC_IDENTITY_AUTO_DISCOVERY: 'false'
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
         with:
           node-version: '24'
           cache: npm
@@ -74,7 +74,7 @@ jobs:
         env:
           SIGNALDESK_TEST_PACKAGED: '1'
         run: xvfb-run -a npm run test:platform-desktop
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: SignalDesk-${{ matrix.os }}
           if-no-files-found: error
@@ -84,7 +84,7 @@ jobs:
             release/*.deb
             release/*.dmg
             release/*.zip
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         if: failure()
         with:
           name: diagnostics-${{ matrix.os }}
