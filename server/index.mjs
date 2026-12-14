@@ -47,6 +47,9 @@ import { ProbeSession, clangQuery } from './source-tooling.mjs';
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 
 export async function startServer({ port = 4780, dev = false, autoDemo = false, directory = path.join(root, '.data', 'sessions'), examplesDirectory = path.join(root, 'firmware-examples'), listPorts = () => SerialPort.list(), Port = SerialPort, agentEncryption = null } = {}) {
+  // Reject an unbuilt checkout before creating timers, workers or persistent state.
+  const dist = path.join(root, 'dist');
+  if (!dev && !fs.existsSync(path.join(dist, 'index.html'))) throw new Error('请先运行 npm run build');
   const app = express(), server = http.createServer(app);
   const engine = new DeviceHub({ directory, Port });
   const discovery = new PortDiscovery(engine, listPorts);
@@ -498,8 +501,6 @@ export async function startServer({ port = 4780, dev = false, autoDemo = false, 
     vite = await createServer({ root, server: { middlewareMode: true }, appType: 'spa' });
     app.use(vite.middlewares);
   } else {
-    const dist = path.join(root, 'dist');
-    if (!fs.existsSync(path.join(dist, 'index.html'))) throw new Error('请先运行 npm run build');
     app.use(express.static(dist));
     app.get('/', (_request, response) => response.sendFile(path.join(dist, 'index.html')));
   }

@@ -192,8 +192,8 @@ node tools/release-manifest.mjs
 常用验证命令：
 
 ```powershell
-npm test
 npm run build
+npm test
 npm run test:ui
 npm run test:desktop
 ```

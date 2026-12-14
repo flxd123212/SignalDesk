@@ -1,10 +1,21 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
+import nodeFs from 'node:fs';
 import path from 'node:path';
 import os from 'node:os';
 import { prepareExamples } from '../desktop/resources.cjs';
 import { startServer } from '../server/index.mjs';
+
+test('a missing web build fails before server initialization creates state', async t => {
+  const directory = await fs.mkdtemp(path.join(os.tmpdir(), 'signaldesk-no-build-'));
+  t.after(() => fs.rm(directory, { recursive: true, force: true }));
+  const exists = nodeFs.existsSync;
+  t.mock.method(nodeFs, 'existsSync', file =>
+    String(file).endsWith(path.join('dist', 'index.html')) ? false : exists(file));
+  await assert.rejects(startServer({ port: 0, directory: path.join(directory, 'sessions') }), /npm run build/);
+  assert.deepEqual(await fs.readdir(directory), []);
+});
 
 test('desktop example provisioning preserves user modifications and adds missing templates', async () => {
   const directory = await fs.mkdtemp(path.join(os.tmpdir(), 'signaldesk-resources-'));

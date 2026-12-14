@@ -49,6 +49,7 @@ export async function clangQuery(workspace, input) {
     let finished = false,
       ready = false,
       requested = false,
+      requestId = 1,
       indexTimer;
     const indexing = new Set();
     const finish = (error, rows) => {
@@ -72,12 +73,12 @@ export async function clangQuery(workspace, input) {
         () => {
           requested = true;
           send({
-            id: 2,
+            id: ++requestId,
             method: methods[input.mode],
             params: { textDocument: document, position, context: { includeDeclaration: true } },
           });
         },
-        input.mode === 'references' ? 600 : 0,
+        input.mode === 'references' ? 600 * (requestId - 1) : 0,
       );
     };
     child.on('error', (e) => finish(e));
@@ -125,8 +126,16 @@ export async function clangQuery(workspace, input) {
             ready = true;
             lookup();
           }
-          if (msg.id === 2 && !msg.method) {
+          if (requested && msg.id === requestId && !msg.method) {
             const locations = [].concat(msg.result || []).slice(0, 500);
+            // A cold background index can publish its first batch after diagnostics.
+            // Retry only local-only results with a compile database, at most three times.
+            if (input.mode === 'references' && db && requestId < 5 &&
+                locations.every(loc => path.relative(file, fileURLToPath(loc.uri)) === '')) {
+              requested = false;
+              lookup();
+              continue;
+            }
             return finish(
               null,
               locations.flatMap((loc) => {

@@ -99,13 +99,13 @@ Electron 管理各平台用户数据目录。独立工作区、设备、项目�
 
 ## CI 与验证
 
-`.github/workflows/desktop-platforms.yml` 在各原生 runner 上执行依赖安装、后端测试、前端构建、工作区与快捷键测试、Electron 冒烟、打包及打包目录冒烟，再上传构建产物。它不自动创建 Release，不访问用户设备或真实 AI Key。打包目录冒烟不等于完整执行 DMG/deb 安装或 AppImage/FUSE 挂载测试。
+`.github/workflows/desktop-platforms.yml` 在各原生 runner 上先安装依赖并构建前端，再运行后端测试、工作区与快捷键测试、Electron 冒烟、打包及打包目录冒烟，最后上传构建产物。HTTP 集成测试依赖 `dist/index.html`。工作流不自动创建 Release，不访问用户设备或真实 AI Key。打包目录冒烟不等于完整执行 DMG/deb 安装或 AppImage/FUSE 挂载测试。
 
 Linux CI 给测试用 Electron 的 `chrome-sandbox` 辅助程序配置正确的 root 所有权与 4755 权限；不修改主机全局内核安全设置，也不传入 `--no-sandbox`。普通用户安装使用发行包及其安装脚本。
 
 ```sh
-npm test
 npm run build
+npm test
 npm run test:platform
 npm run test:platform-desktop
 ```
