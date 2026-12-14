@@ -2,9 +2,9 @@ import { useEffect, useRef, useState } from 'react';
 import { Check, FileDiff, MessageSquare, ShieldCheck, X } from 'lucide-react';
 import { api } from './data';
 import './agent-project.css';
-import { appendBlueprint } from '../shared/display-blueprint.mjs';
+import { actuate, initialReadings, type Readings } from './display/instruments';
 import { panelFor, hit } from '../shared/display-scene.mjs';
-import { paint, template, type Scene } from './display/scene';
+import { paint, importDesign, type Scene } from './display/scene';
 
 export type Interaction = { id: string; kind: 'question' | 'brief' | 'action' | 'acceptance'; prompt: string; actionId?: string };
 type Action = { path?: string; diff?: string; diffTruncated?: boolean; target?: string; payload?: { text: string; format: string; ending?: string; checksum?: string }; plan?: { command: string; args: string[] } };
@@ -48,11 +48,12 @@ export function LiveDiff({ action, open }: { action: Action & {status:string}; o
 export function ProjectScreen({ id }: { id: string }) {
   const [scene, setScene] = useState<Scene>(), [page, setPage] = useState(0), [error, setError] = useState('');
   const canvas = useRef<HTMLCanvasElement>(null);
+  const [values, setValues] = useState<Readings>({}), [event, setEvent] = useState('');
   useEffect(() => { let live = true; api<{content:string}>(`/ai/changes/${encodeURIComponent(id)}`).then(change => {
-    const design = JSON.parse(change.content), scene = appendBlueprint({ ...template(), profile: design.profile, pages: [] }, { pages: design.pages }, () => crypto.randomUUID());
-    if (live) { setScene(scene); setPage(0); }
+    const scene = importDesign(JSON.parse(change.content));
+    if (live) { setScene(scene); setValues(initialReadings(scene)); setEvent(''); setPage(0); }
   }).catch(e => { if (live) setError(e.message); }); return () => { live = false; }; }, [id]);
-  useEffect(() => { let live = true; if (scene) paint(scene,page).then(({canvas: bitmap}) => { if (live) canvas.current?.getContext('2d')?.drawImage(bitmap,0,0); }).catch(e => { if (live) setError(e.message); }); return () => { live = false; }; }, [scene,page]);
+  useEffect(() => { let live = true; if (scene) paint(scene,page,0,values).then(({canvas: bitmap}) => { if (live) canvas.current?.getContext('2d')?.drawImage(bitmap,0,0); }).catch(e => { if (live) setError(e.message); }); return () => { live = false; }; }, [scene,page,values]);
   const panel = panelFor(scene?.profile);
-  return <details className="agent-live-diff" open><summary>屏幕交互预览 · {panel.label}</summary>{error ? <p role="alert">{error}</p> : scene && <><canvas ref={canvas} width={panel.w} height={panel.h} aria-label="工程屏幕预览" onClick={e => { const r = e.currentTarget.getBoundingClientRect(), n = hit(scene.pages[page].layers,panel,(e.clientX-r.left)*panel.w/r.width,(e.clientY-r.top)*panel.h/r.height); if (n) setPage(n.target); }}/><select aria-label="预览页面" value={page} onChange={e => setPage(+e.target.value)}>{scene.pages.map((p,i) => <option key={i} value={i}>{p.name}</option>)}</select></>}</details>;
+  return <details className="agent-live-diff" open><summary>屏幕交互预览 · {panel.label}</summary>{error ? <p role="alert">{error}</p> : scene && <><canvas ref={canvas} width={panel.w} height={panel.h} aria-label="工程屏幕预览" onClick={e => { const r = e.currentTarget.getBoundingClientRect(), n = hit(scene.pages[page].layers,panel,(e.clientX-r.left)*panel.w/r.width,(e.clientY-r.top)*panel.h/r.height); if (n) { const change = actuate(n,page,panel,(e.clientX-r.left)*panel.w/r.width,values); setPage(change.to); setValues(change.values); setEvent(change.event); } }}/>{event && <output>UI:{event}</output>}<select aria-label="预览页面" value={page} onChange={e => setPage(+e.target.value)}>{scene.pages.map((p,i) => <option key={i} value={i}>{p.name}</option>)}</select></>}</details>;
 }

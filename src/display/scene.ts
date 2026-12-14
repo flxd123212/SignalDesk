@@ -1,19 +1,30 @@
+import { appendBlueprint, blueprint, designPreset } from '../../shared/display-blueprint.mjs';
 import type { z } from 'zod';
-import { panelFor, pixels, raster, sceneSchema } from '../../shared/display-scene.mjs';
+import { drawInstrument, font, initialReadings, signal, type Readings } from './instruments';
+import { panelFor, pixels, raster, sceneSchema, ordered, dynamic } from '../../shared/display-scene.mjs';
 
 export type Scene = z.infer<typeof sceneSchema>;
 export type Screen = Scene['pages'][number];
 export type Layer = Screen['layers'][number];
 export type Panel = ReturnType<typeof panelFor>;
-export const layerNames = { text: '文字', button: '按钮', bar: '进度条', box: '色块', hotspot: '触摸热区' };
+export const layerNames = { text: '文字', button: '按钮', bar: '进度条', box: '色块', hotspot: '触摸热区', number:'数字表', gauge:'弧形仪表', trend:'趋势图', led:'指示灯', battery:'电池', tank:'液位计', thermometer:'温度计', slider:'滑块', toggle:'开关', check:'复选框', stepper:'步进器' };
 export function makeLayer(type: Layer['type'], extra: Partial<Layer> = {}): Layer {
   return { id: crypto.randomUUID(), type, text: type === 'button' ? 'NEXT' : 'Label', x: 7, y: 10, w: 48, h: 24, ink: '#ffffff', color: '#399d98', value: 65, target: 0, ...extra };
 }
 export function template(): Scene {
-  return { version: 1, profile: 'oled96', codec: 'auto', threshold: 115, address: '0x3C', cs: 5, dc: 16, rst: -1, touch: 'none', touchCs: 4, pages: [
-    { name: '仪表', bg: '#07171e', frames: [], layers: [makeLayer('text', { text: 'SENSOR  /  01', y: 5, w: 80, h: 17 }), makeLayer('text', { text: '24.8 C', y: 25, w: 78, h: 39 }), makeLayer('bar', { y: 78, w: 48, h: 9, color: '#71ddbf' }), makeLayer('button', { text: 'SET', x: 65, y: 70, w: 29, h: 23, ink: '#07171e', color: '#71ddbf', target: 1 })] },
-    { name: '设置', bg: '#13252d', frames: [], layers: [makeLayer('text', { text: 'SETTINGS', w: 85, h: 32 }), makeLayer('button', { text: 'BACK', y: 62, color: '#f4b761', ink: '#101917' })] },
-  ] };
+  const base: Scene = { version:1, profile:'oled96', codec:'auto', threshold:115, address:'0x3C', cs:5, dc:16, rst:-1, touch:'none', touchCs:4, pages:[] };
+  const plan = designPreset('dashboard','');
+  plan.pages[0].name = '仪表';
+  plan.pages[1].name = '设置';
+  return appendBlueprint(base,plan,()=>crypto.randomUUID());
+}
+
+export function importDesign(input: unknown): Scene {
+  if (input && typeof input === 'object' && 'profile' in input && !('version' in input)) {
+    const {profile, ...plan} = input;
+    return appendBlueprint({...template(),profile,pages:[]},blueprint.parse(plan),()=>crypto.randomUUID());
+  }
+  return sceneSchema.parse(input);
 }
 const bitmapCache = new Map<string, Promise<HTMLImageElement>>();
 export function image(src: string) {
@@ -26,26 +37,65 @@ export function image(src: string) {
   return pending;
 }
 function surface(p: Panel) { const c = document.createElement('canvas'); c.width = p.w; c.height = p.h; return c; }
-export async function paint(scene: Scene, index: number, frame = 0) {
+// 3 x 5 pixel fallback avoids thresholding away thin OLED strokes.
+const micro: Record<string,number> = {
+  A:0x2bed,B:0x6bae,C:0x7927,D:0x6b6e,E:0x79a7,F:0x79a4,G:0x396b,H:0x5bed,
+  I:0x7497,J:0x124a,K:0x5bad,L:0x4927,M:0x5fed,N:0x5f6d,O:0x2b6a,P:0x6ba4,
+  Q:0x2b7b,R:0x6bad,S:0x79cf,T:0x7492,U:0x5b6f,V:0x5b6a,W:0x5bfd,X:0x5aad,
+  Y:0x5a92,Z:0x72a7,'/':0x12a4,':':0x0410,' ':0,'-':font[10],'.':font[11],
+  ...Object.fromEntries(font.slice(0,10).map((bits,i)=>[i,bits]))
+};
+
+function label(ctx:CanvasRenderingContext2D,n:Layer,x:number,y:number,w:number,h:number,mono:boolean) {
+  const button=n.type==='button', align=n.align??(button?'center':'left');
+  const pad=button?Math.round(w*.09):0, available=Math.max(1,w-pad*2);
+  const size=n.fontSize || Math.max(5,Math.round(h*(button?.43:.68)));
+  ctx.fillStyle=n.ink;
+  if(mono && size<=10 && h>=5 && n.text.length*4-1<=available && [...n.text].every(c=>Object.hasOwn(micro,c))) {
+    const left=align==='left'?pad:align==='right'?w-pad-n.text.length*4+1:Math.round((w-n.text.length*4+1)/2);
+    const top=Math.round((h-5)/2);
+    for(let i=0;i<n.text.length;i++) {
+      const bits=micro[n.text[i]];
+      for(let j=0;j<15;j++) if(bits & (1<<(14-j))) ctx.fillRect(x+left+i*4+j%3,y+top+Math.floor(j/3),1,1);
+    }
+    return;
+  }
+  ctx.font=`600 ${size}px "Segoe UI", "Microsoft YaHei", sans-serif`;
+  ctx.textBaseline='middle';ctx.textAlign=align;
+  ctx.fillText(n.text,x+(align==='center'?w/2:align==='left'?pad:w-pad),y+h/2,available);
+}
+
+export async function paint(scene: Scene, index: number, frame = 0, values: Readings | null = initialReadings(scene)) {
   const p = panelFor(scene.profile), page = scene.pages[index], c = surface(p), ctx = c.getContext('2d', { willReadFrequently: true })!;
   ctx.fillStyle = page.bg; ctx.fillRect(0, 0, p.w, p.h);
   if (page.frames.length) ctx.drawImage(await image(page.frames[frame % page.frames.length].png), 0, 0, p.w, p.h);
-  for (const n of page.layers) {
+  let dynamicPass = false;
+  for (const n of ordered(page.layers) as Layer[]) {
+    if (dynamic(n)) {
+      // Dither only the static artwork. The MCU uses solid instrument palette entries.
+      if (!dynamicPass && p.mono && scene.dither) {
+        const art=ctx.getImageData(0,0,p.w,p.h);
+        raster(art.data,p.w,p.h,true,scene.threshold,true);
+        ctx.putImageData(art,0,0);
+      }
+      dynamicPass=true;
+      if (values) drawInstrument(ctx,p,n,page.bg,values[signal(n,index)] || []);
+      continue;
+    }
     if (n.type === 'hotspot') continue;
     const { x, y, w, h } = pixels(n, p);
     ctx.save(); ctx.beginPath(); ctx.rect(x, y, w, h); ctx.clip(); ctx.fillStyle = n.color;
     if (n.type === 'bar') {
       ctx.fillRect(x, y, Math.round(w * n.value / 100), h); ctx.strokeStyle = n.color; ctx.strokeRect(x + .5, y + .5, w - 1, h - 1);
     } else {
-      if (n.type !== 'text') ctx.fillRect(x, y, w, h);
-      if (n.type !== 'box') {
-        ctx.fillStyle = n.ink; ctx.font = `600 ${Math.max(5, Math.floor(h * .73))}px sans-serif`; ctx.textBaseline = 'middle';
-        ctx.textAlign = n.type === 'button' ? 'center' : 'left'; ctx.fillText(n.text, n.type === 'button' ? x + w / 2 : x, y + h / 2, w);
+      if(n.type!=='text') {
+        ctx.beginPath();ctx.roundRect(x,y,w,h,Math.min(w,h)*(n.radius??0)/100);ctx.fill();
       }
+      if(n.type!=='box') label(ctx,n,x,y,w,h,p.mono);
     }
     ctx.restore();
   }
-  const data = ctx.getImageData(0, 0, p.w, p.h), bytes = raster(data.data, p.w, p.h, p.mono, scene.threshold, scene.dither);
+  const data = ctx.getImageData(0, 0, p.w, p.h), bytes = raster(data.data, p.w, p.h, p.mono, scene.threshold, scene.dither && !dynamicPass);
   ctx.putImageData(data, 0, 0); return { canvas: c, bytes };
 }
 

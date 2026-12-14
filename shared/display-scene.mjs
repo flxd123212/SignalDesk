@@ -12,7 +12,24 @@ export const panels = [
 export const panelFor = id => panels.find(panel => panel.id === id) || panels[0];
 const percent = z.number().min(0).max(100), color = z.string().regex(/^#[\da-f]{6}$/i);
 export const eventName = z.string().regex(/^[A-Za-z][A-Za-z0-9_]{0,31}$/);
-const layer = z.object({ id: z.string().min(1).max(80), type: z.enum(['text', 'button', 'bar', 'box', 'hotspot']), text: z.string().max(80), x: percent, y: percent, w: percent.positive(), h: percent.positive(), color, ink: color, value: percent, target: z.number().int().min(0).max(7), event: eventName.optional() });
+export const kind = z.enum(['text', 'button', 'bar', 'box', 'hotspot', 'number', 'gauge', 'trend', 'led', 'battery', 'tank', 'thermometer', 'slider', 'toggle', 'check', 'stepper']);
+const reading = z.number().min(-99999).max(99999);
+export const widgetOptions = {
+  align: z.enum(['left','center','right']).optional(),
+  radius: z.number().int().min(0).max(50).optional(),
+  fontSize: z.number().int().min(0).max(96).optional(),
+  channel: z.number().int().min(0).max(32).optional(),
+  low: reading.optional(), high: reading.optional(), digits: z.number().int().min(0).max(2).optional(),
+  alarm: reading.optional(), alarmColor: color.optional(), background: color.optional(),
+};
+export const validRange = n => (n.low ?? 0) < (n.high ?? 100);
+export const adjustable = n => ['slider', 'toggle', 'check', 'stepper'].includes(n.type);
+export const dynamic = n => !['text', 'button', 'box', 'hotspot'].includes(n.type) && (n.type !== 'bar' || !!n.channel);
+export const interactive = n => adjustable(n) || n.type === 'button' || n.type === 'hotspot';
+// Hardware paints cached artwork first, then opaque instruments, then invisible hit targets.
+export const plane = n => n.type === 'hotspot' ? 2 : dynamic(n) ? 1 : 0;
+export const ordered = layers => [...layers].sort((a,b) => plane(a) - plane(b));
+const layer = z.object({ id: z.string().min(1).max(80), type: kind, text: z.string().max(80), x: percent, y: percent, w: percent.positive(), h: percent.positive(), color, ink: color, value: percent, target: z.number().int().min(0).max(7), event: eventName.optional(), ...widgetOptions }).refine(validRange, '量程上限必须大于下限');
 const frame = z.object({ png: z.string().max(900000).regex(/^data:image\/png;base64,[A-Za-z0-9+/=]+$/), ms: z.number().int().min(20).max(60000) });
 const axis = z.number().int().min(0).max(4095);
 export const calibration = z.object({ x0: axis, x1: axis, y0: axis, y1: axis, rotation: z.number().int().min(0).max(3) }).refine(v => v.x0 !== v.x1 && v.y0 !== v.y1, '触摸每个轴的两个端点必须不同');
@@ -24,10 +41,17 @@ export const sceneSchema = z.object({ version: z.literal(1), profile: z.string()
   if (scene.pages.reduce((total, p) => total + p.frames.reduce((n, f) => n + f.png.length, 0), 0) > 8 * 1024 * 1024) ctx.addIssue({ code: 'custom', message: '设计素材合计超过 8 MiB' });
 });
 export function pixels(n, p) {
-  return { x: Math.round(n.x * p.w / 100), y: Math.round(n.y * p.h / 100), w: Math.max(1, Math.round(n.w * p.w / 100)), h: Math.max(1, Math.round(n.h * p.h / 100)) };
+  const x = Math.min(p.w - 1, Math.round(n.x * p.w / 100));
+  const y = Math.min(p.h - 1, Math.round(n.y * p.h / 100));
+  return { x, y, w: Math.min(p.w-x, Math.max(1, Math.round(n.w * p.w / 100))), h: Math.min(p.h-y, Math.max(1, Math.round(n.h * p.h / 100))) };
 }
 export function hit(layers, panel, x, y, activeOnly = true) {
-  return [...layers].reverse().find(n => { const b = pixels(n, panel); return (!activeOnly || ['button', 'hotspot'].includes(n.type)) && x >= b.x && y >= b.y && x < b.x + b.w && y < b.y + b.h; });
+  for (const n of ordered(layers).reverse()) {
+    const b = pixels(n, panel);
+    if (x < b.x || y < b.y || x >= b.x+b.w || y >= b.y+b.h) continue;
+    if (!activeOnly || interactive(n)) return n;
+    if (dynamic(n)) return undefined;
+  }
 }
 
 // RGB565 is stored high byte first. Mono rows are MSB first and byte padded.
@@ -62,9 +86,9 @@ export function encodeRaster(bytes, unit, codec) {
 }
 
 // Later animation frames inherit the previous pixels. Frame zero always restores the whole page.
-export function changedTile(before, after, width, height) {
+export function changedTile(before, after, width, height, x0=0, y0=0, x1=width, y1=height) {
   let left = width, top = height, right = -1, bottom = -1;
-  for (let y = 0; y < height; y++) for (let x = 0; x < width; x++) {
+  for (let y = y0; y < y1; y++) for (let x = x0; x < x1; x++) {
     const offset = (y * width + x) * 2;
     if (before[offset] === after[offset] && before[offset + 1] === after[offset + 1]) continue;
     left = Math.min(left, x); right = Math.max(right, x); top = Math.min(top, y); bottom = y;
@@ -76,4 +100,24 @@ export function changedTile(before, after, width, height) {
     bytes.set(after.subarray(offset, offset + w * 2), row * w * 2);
   }
   return { x:left, y:top, w, h, bytes };
+}
+
+// Recursively split sparse changes. Charge for the address window and tile metadata too.
+export function changedTiles(before, after, width, height) {
+  function split(box, depth) {
+    const {x,y,w,h} = box;
+    if (!w) return [];
+    if (!depth || w*h < 128) return [box];
+    let best = [box], cost = w*h*2 + 24;
+    for (const horizontal of [true,false]) {
+      if ((horizontal ? w : h) < 2) continue;
+      const mx = x + (w >> 1), my = y + (h >> 1);
+      const a = changedTile(before,after,width,height,x,y,horizontal ? mx : x+w,horizontal ? y+h : my);
+      const b = changedTile(before,after,width,height,horizontal ? mx : x,horizontal ? y : my,x+w,y+h);
+      const next = (a.w*a.h + b.w*b.h)*2 + 48;
+      if (next < cost) { best = [a,b]; cost = next; }
+    }
+    return best.length === 1 ? best : best.flatMap(t => split(t, depth-1));
+  }
+  return split(changedTile(before,after,width,height), 3);
 }

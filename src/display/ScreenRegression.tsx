@@ -3,7 +3,9 @@ import { Circle, Download, Play, Square, Upload } from 'lucide-react';
 import { hit, panelFor } from '../../shared/display-scene.mjs';
 import { image, paint, type Scene } from './scene';
 
-type Tap = { x: number; y: number; from: number; to: number; event: string };
+import { actuate, initialReadings, type Readings } from './instruments';
+
+type Tap = { id?: string; x: number; y: number; from: number; to: number; event: string };
 type Step = Tap & { png: string };
 type Sequence = { start: number; profile: string; steps: Step[] };
 export type TapListener = ((tap: Tap) => void) | null;
@@ -46,7 +48,7 @@ export function ScreenRegression({
   scope: string;
   listener: RefObject<TapListener>;
   preview: () => void;
-  go: (index: number) => void;
+  go: (index: number, values: Readings) => void;
 }) {
   const key = 'signaldesk.screen-test.' + scope;
   const [sequence, setSequence] = useState<Sequence | null>(() => {
@@ -91,8 +93,14 @@ export function ScreenRegression({
       return;
     }
     const steps: Step[] = [];
+    let values=initialReadings(scene);
     for (const tap of draft.taps) {
-      const frame = await paint(scene, tap.to, 0);
+      const n=hit(scene.pages[tap.from].layers,panel,tap.x,tap.y,true);
+      if(!n) throw new Error('控件已变化，请重新录制');
+      const next=actuate(n,tap.from,panel,tap.x,values);
+      if(next.event!==tap.event || next.to!==tap.to) throw new Error('录制过程中输入已变化，请重新录制');
+      values=next.values;
+      const frame = await paint(scene, tap.to, 0, values);
       steps.push({ ...tap, png: frame.canvas.toDataURL() });
     }
     const next = { start: draft.start, profile: draft.profile, steps };
@@ -104,16 +112,19 @@ export function ScreenRegression({
   async function replay() {
     if (!sequence) return;
     if (scene.profile !== sequence.profile) throw new Error('屏幕型号与基准不同');
-    let current = sequence.start;
+    let current = sequence.start, values=initialReadings(scene);
     for (const [i, tap] of sequence.steps.entries()) {
       const page = scene.pages[current];
       const control = page && hit(page.layers, panel, tap.x, tap.y, true);
-      if (!control || current !== tap.from || control.target !== tap.to || (control.event || '') !== tap.event)
+      if (!control || current !== tap.from || (tap.id && tap.id!==control.id))
+        throw new Error(`第 ${i + 1} 步的命中控件已变化`);
+      const next=actuate(control,current,panel,tap.x,values);
+      if(next.to!==tap.to || next.event!==tap.event)
         throw new Error(`第 ${i + 1} 步的控件、事件或跳转已变化`);
-      current = control.target;
-      const frame = await paint(scene, current, 0);
+      current = next.to; values=next.values;
+      const frame = await paint(scene, current, 0, values);
       const result = await difference(tap.png, frame.canvas, panel.w, panel.h);
-      go(current);
+      go(current,values);
       if (result.changed) {
         setStep(i);
         setDiff(result.diff);

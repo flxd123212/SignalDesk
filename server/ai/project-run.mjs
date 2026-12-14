@@ -1,7 +1,8 @@
 import { randomUUID } from 'node:crypto';
 import { setTimeout as delay } from 'node:timers/promises';
 import { listHardwareFiles, readProjectNetlist } from '../hardware.mjs';
-import { blueprint } from '../../shared/display-blueprint.mjs';
+import { blueprint, widgetGuide } from '../../shared/display-blueprint.mjs';
+import { checkScreen } from '../../shared/hmi-check.mjs';
 import { panels } from '../../shared/display-scene.mjs';
 
 const schema = properties => ({ type: 'object', properties, required: Object.keys(properties), additionalProperties: false });
@@ -9,7 +10,8 @@ const text = { type: 'string' };
 const variants = { esp32: 'espressif/arduino-esp32/master/variants/esp32/pins_arduino.h', esp32s3: 'espressif/arduino-esp32/master/variants/esp32s3/pins_arduino.h', esp32c3: 'espressif/arduino-esp32/master/variants/esp32c3/pins_arduino.h', pico: 'raspberrypi/pico-sdk/master/src/boards/include/boards/pico.h', pico_w: 'raspberrypi/pico-sdk/master/src/boards/include/boards/pico_w.h' };
 export const projectTools = [
   { name: 'measure_device_window', description: 'Collect NEW decoded channel samples during the requested wall-clock observation period from the connected port only. Returns sample counts, measured min/max/mean/latest, timestamps and provenance, never demo, replay or old data.', parameters: schema({ milliseconds: { type: 'integer', minimum: 100, maximum: 10000 } }) },
-  { name: 'propose_screen_layout', description: 'Generate a reviewable .screen.json visual layout in the project. The IDE renders these pages. layout is JSON: {"pages":[{"name":"Home","layers":[{"kind":"button","label":"Next","x":5,"y":10,"w":60,"h":30,"to":0}]}]}. Coordinates are percentages. Up to 4 pages; layer kinds text, button, hotspot, box, bar. Set optional event for interaction. Design values are illustrative, never measurements.', parameters: schema({ path: text, profile: { type: 'string', enum: panels.map(p => p.id) }, expectedHash: text, layout: text, reason: text }) },
+  { name:'check_screen_layout', description:'Check a draft before propose_screen_layout. Use the same layout JSON string and profile. Reports tap reachability, channel bindings, overlapping controls, clipping and buffer estimates. No file changes or hardware access.', parameters:schema({profile:{type:'string',enum:panels.map(p=>p.id)},layout:text}) },
+  { name: 'propose_screen_layout', description: 'Generate a reviewable .screen.json visual layout in the project. The IDE renders these pages. layout is JSON: {"pages":[{"name":"Home","layers":[{"kind":"button","label":"Next","x":5,"y":10,"w":60,"h":30,"to":0}]}]}. Coordinates are percentages. Up to 4 pages; ' + widgetGuide, parameters: schema({ path: text, profile: { type: 'string', enum: panels.map(p => p.id) }, expectedHash: text, layout: text, reason: text }) },
   { name: 'propose_new_file', description: 'Create a UTF-8 project source or UI file at a NEW relative path. Never overwrites an existing file. Show a diff before writing.', parameters: schema({ path: text, content: text, reason: text }) },
   { name: 'inspect_hardware_project', description: 'List schematic files and inspect imported netlist, user pin bindings and board revision. File names do not verify wiring.', parameters: schema({}) },
   { name: 'read_wiring_netlist', description: 'Read a KiCad XML netlist (.net or .xml) in the project. Supply a component reference to select its connected nets, or an empty string for the netlist overview.', parameters: schema({ path: text, ref: text }) },
@@ -17,7 +19,7 @@ export const projectTools = [
   { name: 'ask_project_question', description: 'Ask the user one specific missing requirement or wiring question and wait for their actual answer.', parameters: schema({ question: text }) },
   { name: 'review_project_brief', description: 'Convert natural language into an editable Chinese engineering prompt. Preserve user intent and units; distinguish facts, assumptions and measurable acceptance criteria. Wait for explicit user confirmation.', parameters: schema({ goal: text, requirements: text, hardware: text, constraints: text, acceptance: text, unknowns: text }) },
 ];
-export const projectInstructions = `Project delivery mode. Start by reading project and hardware context. Use read_board_reference when the matching board lacks a schematic. Never infer user wiring from reference defaults. Ask one important missing requirement at a time with ask_project_question, then call review_project_brief. Do not invent thresholds, components, test data or user consent. After confirmation implement the edited brief, including new project files as needed; use actual tool results to iterate on code, build/test and device measurements. Proposals in this mode return execution decisions; a denied action must not be retried without new permission. Distinguish applied code, successful host builds, mock/replay and actual device evidence. When done, summarize acceptance criteria individually with evidence or explicit blockers and ask for final acceptance. Never claim flashed firmware without independent evidence.`;
+export const projectInstructions = `Project delivery mode. Start by reading project and hardware context. Use read_board_reference when the matching board lacks a schematic. Never infer user wiring from reference defaults. Ask one important missing requirement at a time with ask_project_question, then call review_project_brief. Do not invent thresholds, components, test data or user consent. Before proposing a screen, use check_screen_layout and address warnings. After confirmation implement the edited brief, including new project files as needed; use actual tool results to iterate on code, build/test and device measurements. Proposals in this mode return execution decisions; a denied action must not be retried without new permission. Distinguish applied code, successful host builds, mock/replay and actual device evidence. When done, summarize acceptance criteria individually with evidence or explicit blockers and ask for final acceptance. Never claim flashed firmware without independent evidence.`;
 
 function field(value, max = 2000) {
   if (typeof value !== 'string' || !value.trim() || value.length > max) throw new Error('内容为空或过长');
@@ -87,6 +89,7 @@ export class ProjectRun {
       if (reset || generation !== e.generation || !e.connected || source !== e.source) return { status: 'unverified', reason: '测量期间连接或通道发生变化' };
       return { status: channels.length ? 'observed' : 'no_numeric_samples', source, port, start, end: new Date().toISOString(), frames, channels, timeBasis: 'host observation window; not hardware timestamps' };
     }
+    if (name === 'check_screen_layout') return checkScreen(args.profile,JSON.parse(field(args.layout,24000)));
     if (name === 'propose_screen_layout') {
       if (!this.brief || !/\.screen\.json$/i.test(args.path) || !panels.some(p => p.id === args.profile)) throw new Error('需要已确认的任务书、支持的屏幕及 .screen.json 文件');
       const plan = blueprint.parse(JSON.parse(field(args.layout, 24000)));

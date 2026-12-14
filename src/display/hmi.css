@@ -1,0 +1,205 @@
+/* A shared work surface with independent scrolling for the two tool panes. */
+.four-workspaces .main-shell:has(.page-display) .page-heading { height:46px; }
+.four-workspaces .main-shell:has(.page-display) .page-heading h1 { font-size:19px; }
+.four-workspaces .main-shell:has(.page-display) .page-symbol { width:19px; }
+.ide-shell .page-content.page-display { padding-bottom:0; }
+.page-display .display-studio {
+  --rail:#1d2329;
+  --line:#343d45;
+  --subtle:#a8b7c6;
+  --field:#161c21;
+  --text:#e6edf3;
+  --muted:var(--subtle);
+  --border:var(--line);
+  --panel:var(--rail);
+  --selected:color-mix(in srgb,var(--accent) 13%,var(--rail));
+  color:var(--text);
+  height:100%; min-height:420px;
+  display:flex; flex-direction:column;
+  border:1px solid var(--line); border-radius:7px; overflow:hidden;
+  background:var(--rail);
+}
+.display-studio [hidden] {display:none!important}
+.display-studio button {transition:background-color .14s,color .14s;cursor:pointer}
+.display-studio button:disabled { cursor:default; }
+.display-studio button:focus-visible {outline:2px solid var(--accent);outline-offset:-2px}
+.four-workspaces .display-studio>.studio-bar {
+  flex:none; background:#22292f; border:0; border-bottom:1px solid var(--line);
+  padding:8px 12px; gap:7px;
+}
+.display-studio>.studio-bar button {height:32px;min-height:32px;font-size:13px;border-radius:5px;}
+.hmi-target,.hmi-history,.hmi-layer-tools,.hmi-viewbar,.hmi-board-label,.hmi-library h3,.studio-status span {display:flex;align-items:center;}
+.hmi-target {position:relative;min-width:0;max-width:100%}
+.hmi-target>svg {position:absolute;left:9px;color:var(--accent);pointer-events:none}
+.display-studio .hmi-target select {height:32px;padding-left:32px;font-size:12px;max-width:100%;background-color:var(--field);border:1px solid var(--line)}
+.display-studio .studio-bar :is(.hmi-build,.hmi-save) {padding:0;width:32px;justify-content:center}
+.hmi-history {border-right:1px solid #43505a;padding-right:8px;margin-right:3px;}
+.hmi-history button,.display-studio .hmi-viewbar button,.display-studio .hmi-layer-tools button {
+  display:grid;place-items:center;width:30px;min-height:28px;height:28px;background:transparent;
+  color:var(--subtle);border:0;padding:0;border-radius:4px;
+}
+.hmi-history button:hover:enabled,.display-studio .hmi-viewbar button:hover:enabled,.display-studio .hmi-layer-tools button:hover:enabled,
+.display-studio .hmi-viewbar button[aria-pressed=true],.display-studio .hmi-play[aria-pressed=true] {background:var(--selected);color:var(--accent)}
+.display-studio .hmi-magic svg {color:#bda7fa}
+.display-studio .hmi-play svg {color:var(--accent)}
+.display-studio .studio-layout {grid-template-columns:174px minmax(0,1fr) 258px;flex:1;min-height:0;grid-template-rows:minmax(0,1fr)}
+.display-studio[data-play=true] .studio-layout {grid-template-columns:minmax(0,1fr) 258px}
+.display-studio[data-focus=true] .studio-layout {grid-template-columns:minmax(0,1fr)}
+.display-studio[data-focus=true] :is(.hmi-library,.studio-inspector) {display:none}
+.hmi-library,.display-studio .studio-inspector {min-width:0;min-height:0;max-height:none;overflow:auto;margin:0;border:0;scrollbar-width:thin;background:var(--rail)}
+.hmi-library {padding:0 10px 10px;border-right:1px solid var(--line)}
+.hmi-library h3,.studio-inspector h3 {font-size:13px;font-weight:600;margin:0;gap:8px;height:42px}
+.hmi-library h3 svg,.studio-inspector h3 svg {color:var(--accent)}
+.hmi-library h3 small,.studio-inspector h3 small {font:11px var(--mono);color:var(--subtle);margin-left:auto}
+.hmi-library section {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:4px;border-top:1px solid var(--line);padding-bottom:9px;}
+.hmi-library h4 {grid-column:1/-1;color:var(--subtle);font-size:12px;font-weight:500;margin:9px 2px 3px}
+.hmi-library button {
+  border-radius:5px;border:1px solid transparent;display:flex;align-items:center;justify-content:center;flex-direction:column;
+  height:clamp(41px,5.8vh,58px);background:#242c33;color:#d5e0e8;gap:3px;font-size:12px;padding:0;white-space:nowrap;
+}
+.hmi-library button svg {color:var(--accent)}
+.hmi-library section:first-of-type svg {color:#99c8fd}
+.hmi-library section:last-of-type svg {color:#efb669}
+.hmi-library button:hover:enabled {border-color:var(--accent);background:var(--selected);color:var(--text)}
+.hmi-library button:active {transform:translateY(1px)}
+.display-studio .studio-artboard {
+  min-height:0;align-self:stretch;grid-template-columns:minmax(0,1fr) auto;
+  grid-template-areas:'pages controls' 'bed bed' 'status status';grid-template-rows:auto minmax(0,1fr) auto;
+}
+.display-studio .studio-pages {height:42px;border-bottom:1px solid var(--line);scrollbar-width:thin}
+.studio-pages button {display:flex;align-items:center;justify-content:center;gap:6px;flex:none;height:40px;color:var(--subtle);font-size:13px}
+.studio-pages button:hover {color:var(--text)}
+.studio-pages button span {max-width:120px;text-overflow:ellipsis;overflow:hidden}
+.display-studio .studio-pages .current {background:var(--selected);border-color:var(--accent);color:var(--accent)}
+.display-studio .hmi-viewbar {gap:3px;min-height:42px;border-bottom:1px solid var(--line);padding:4px 8px}
+.hmi-viewbar select {font-size:12px;margin-left:4px;min-width:66px;background-color:var(--field)}
+.hmi-viewbar select.hmi-mode {width:auto}
+.display-studio .studio-bed {
+  contain:size;position:relative;min-height:0;min-width:0;
+  place-items:center;grid-template-columns:minmax(0,1fr);grid-template-rows:minmax(0,1fr);
+  background-color:#11171b;background-image:radial-gradient(#70839355 .8px,transparent .85px);
+  background-position:center;background-size:18px 18px;padding:14px;
+}
+.display-studio .studio-bed[data-grid=false] {background-image:none}
+.hmi-board-label {position:absolute;top:11px;left:14px;gap:7px;color:#adc0cb;font:11px var(--mono);pointer-events:none}
+.hmi-board-label span {color:#90a3ae}
+.display-studio .studio-glass {box-shadow:0 0 0 1px #48535c,0 0 0 7px #090c0e,0 0 0 8px #394651,0 15px 38px #0006}
+.display-studio .studio-glass canvas:focus-visible {outline:1px solid var(--accent);outline-offset:3px}
+.display-studio .studio-glass i.chosen {outline-color:var(--accent);box-shadow:0 0 0 1px #182429}
+.display-studio .studio-glass .hmi-resize {background:var(--accent);border-color:#152123}
+.studio-glass i.hmi-region {border:1px solid #ffc458;background:#ffbe401c}
+.display-studio .studio-status {border-top:1px solid var(--line);padding:8px 12px;font:11px var(--mono);color:var(--subtle);justify-content:flex-start;gap:6px 16px}
+.studio-status .hmi-save-state {margin-left:auto;color:var(--accent);gap:4px}
+.hmi-save-state[data-saved=false] {color:#f6bb70}
+.display-studio .studio-inspector {border-left:1px solid var(--line);padding:0 13px 14px;position:relative}
+.display-studio .studio-inspector fieldset {min-height:0}
+.studio-inspector h3 {margin:0}
+.display-studio .studio-list {max-height:176px;margin:0;padding:4px 0;scrollbar-width:thin}
+.display-studio .studio-list button {gap:8px;white-space:nowrap;padding:6px 7px;font-size:12px;text-align:left;height:28px;border-radius:4px;}
+.display-studio .studio-list button svg {flex:none;color:var(--subtle)}
+.display-studio .studio-list button span {min-width:0;flex:1;color:inherit}
+.studio-list button small {color:var(--subtle);font:11px var(--mono)}
+.studio-list button:hover,.hmi-warnings button:hover {background:#879fa51c}
+.studio-list button.current {background:var(--selected);color:var(--accent)}
+.studio-inspector label,.studio-fields>* {min-width:0}
+.display-studio .studio-inspector label {font-size:12px;color:var(--subtle);gap:6px;padding:6px 0}
+.display-studio .studio-inspector :is(input:not([type=range],[type=checkbox]),select) {border-radius:4px;border:1px solid #38434d;background-color:var(--field);color:var(--text);font-size:12px}
+.display-studio .studio-fields {grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+.studio-inspector details,.studio-props {border-top:1px solid var(--line);margin-top:8px}
+.studio-inspector fieldset>.hmi-media {border:0}
+.display-studio .studio-inspector summary {font-size:13px;font-weight:500;min-height:36px;}
+.studio-inspector summary::marker {color:var(--subtle)}
+.hmi-layer-tools {justify-content:space-between;padding:4px 0;margin:0}
+.display-studio .studio-buttons button {border-radius:4px;background:#273139;padding:6px 8px;}
+.display-studio .studio-buttons button:hover:enabled {background:var(--selected);color:var(--accent)}
+.hmi-project-actions {border-top:1px solid var(--line);margin-top:6px;padding-top:12px;}
+.hmi-project-actions button {flex:1 1 45%;justify-content:center}
+.hmi-signals label {border-top:1px solid var(--line);padding-block:10px;}
+.hmi-signals span {display:flex;gap:6px;overflow-wrap:anywhere}
+.hmi-signals b {margin-left:auto;color:var(--accent);font:14px var(--mono)}
+.hmi-signals input,.hmi-binding input[type=range] {accent-color:var(--accent);height:20px}
+.hmi-device img {max-width:100%;image-rendering:pixelated}
+.hmi-device p {font-size:12px;overflow-wrap:anywhere}
+.hmi-device .studio-fields button {display:flex;gap:4px;align-items:center;background:var(--field);color:inherit;border:1px solid var(--line);border-radius:4px;font-size:12px}
+.display-studio output {font-size:12px;max-height:60px;overflow:auto;border-top:1px solid var(--line)}
+@container(max-width:1050px) {
+  .display-studio .studio-layout {grid-template-columns:123px minmax(0,1fr) 228px}
+  .hmi-library section {grid-template-columns:minmax(0,1fr);gap:1px}
+  .hmi-library button {height:29px;flex-direction:row;justify-content:flex-start;padding:0 5px;gap:7px;background:none}
+  .hmi-library button svg {width:16px}
+}
+@container(max-width:870px) {
+  .display-studio .studio-layout {grid-template-columns:48px minmax(0,1fr) 214px}
+  .display-studio[data-play=true] .studio-layout {grid-template-columns:minmax(0,1fr) 214px}
+  .hmi-library {padding:3px}
+  .hmi-library button {justify-content:center}
+  .hmi-library button span,.hmi-library h3 {display:none}
+  .hmi-library h4 {font-size:11px;text-align:center}
+  .display-studio .hmi-target select {width:189px}
+  .display-studio .studio-bar {gap:4px;flex-wrap:wrap}
+  .display-studio .studio-bar button:not(.hmi-save,.hmi-build) {padding-inline:6px;font-size:12px}
+}
+@container(max-width:715px){
+  .display-studio .studio-artboard {grid-template-areas:'pages pages' 'controls controls' 'bed bed' 'status status';grid-template-rows:auto auto minmax(0,1fr) auto}
+  .display-studio .hmi-viewbar {justify-content:flex-end;min-height:34px}
+  .hmi-viewbar .hmi-mode {margin-right:auto}
+}
+@container(max-width:620px) {
+  .display-studio .studio-layout,.display-studio[data-play=true] .studio-layout {display:flex;flex-direction:column;overflow:auto}
+  .hmi-library {display:flex;flex:none;overflow:auto;border-right:0;padding:3px 6px;scrollbar-width:thin}
+  .hmi-library section {display:flex;border:none;gap:1px;padding:0}
+  .hmi-library section+section {border-left:1px solid var(--line)}
+  .hmi-library button {width:35px;flex:none}
+  .hmi-library h4,.display-studio .studio-spacer,.hmi-board-label {display:none}
+  .display-studio .studio-inspector {flex:none;overflow:visible;border-left:0}
+  .display-studio .studio-artboard {flex:none;grid-template-rows:auto auto clamp(235px,41vh,400px) auto}
+  .display-studio .studio-status {font-size:10px;gap:4px 9px}
+  .display-studio .hmi-target {flex:1;min-width:185px}
+  .display-studio .hmi-target select {width:100%}
+  .display-studio .studio-bar {padding:6px}
+  .display-studio .studio-bar button {font-size:12px;min-height:29px}
+  .display-studio .hmi-history {border-right:none;margin:0;padding:0}
+  .hmi-history button {width:27px}
+}
+.hmi-theme { margin:2px 0 12px; }
+.hmi-theme>div { display:flex; align-items:center; justify-content:space-between; gap:6px; color:var(--subtle); font-size:12px; margin-bottom:6px; }
+.hmi-theme>div>span { color:var(--text); }
+.hmi-theme button[aria-pressed=true] {outline:1px solid var(--accent);outline-offset:1px;}
+.hmi-theme button { display:flex; justify-content:center; align-items:center; flex:1; height:25px; padding:0; gap:2px; border:1px solid #8398ab77; border-radius:4px; }
+.hmi-theme button span { width:10px; height:10px; background:currentColor; border-radius:50%; }
+.hmi-warnings summary { color:var(--area,var(--accent)); }
+.hmi-warnings button { display:block; width:100%; padding:6px; text-align:left; background:transparent; color:inherit; font-size:12px; border:0; overflow-wrap:anywhere; }
+.hmi-warnings button:hover { background:#879fa527; }
+.hmi-assistant.hmi-variants { width:min(920px,94vw); }
+.hmi-variants>div { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(185px,100%),1fr)); gap:1px; background:var(--border); }
+.hmi-variants>div>button { background:var(--panel); color:inherit; border:0; display:grid; grid-template-rows:auto 156px auto; justify-items:center; align-items:center; border-radius:0; padding:12px; gap:10px; font-size:13px; }
+.hmi-variants>div>button:hover { box-shadow:inset 0 0 0 2px var(--accent); }
+.hmi-variants canvas { width:auto; height:auto; max-height:100%; max-width:100%; image-rendering:pixelated; }
+.hmi-variants small { color:var(--muted); display:flex; align-items:center; gap:4px; }
+.hmi-timeline>div:first-child { display:flex; gap:4px; padding:6px 0; overflow-x:auto; }
+.hmi-timeline>div:first-child button { display:grid; justify-items:center; gap:4px; padding:4px; border:1px solid var(--border); color:inherit; background:var(--panel); border-radius:3px; }
+.hmi-timeline>div:first-child button[aria-pressed=true] { border-color:var(--accent); color:var(--accent); }
+.hmi-timeline img { width:46px; height:36px; object-fit:contain; }
+.hmi-timeline .studio-buttons small { margin-left:auto; }
+.display-studio .hmi-align { display:flex; gap:2px; align-self:end; padding:6px 0; }
+.display-studio .hmi-align button { display:grid;place-items:center;flex:1;min-width:0;height:30px;background:var(--field);color:var(--muted);border:0;border-radius:4px;padding:0; }
+.display-studio .hmi-align button[aria-pressed=true] { color:var(--accent); background:var(--selected); }
+.display-studio .hmi-signals button { margin-bottom:10px; }
+@media(max-height:820px) {
+  .hmi-library button { height:36px; gap:2px; }
+  .hmi-library button svg { width:16px; height:16px; }
+  .hmi-library h4 { margin:5px 2px 2px; }
+  .hmi-library section { padding-bottom:4px; gap:2px; }
+}
+@container(max-width:1050px) {
+  .hmi-library button {height:28px}
+}
+@container(max-width:620px) {
+  .display-studio .hmi-library {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:3px;padding:4px}
+  .hmi-library section {display:grid;grid-template-columns:repeat(4,minmax(0,1fr));grid-row:1;grid-column:1;gap:1px}
+  .hmi-library section:nth-of-type(2) {grid-row:1/3;grid-column:2}
+  .hmi-library section:last-of-type {grid-row:2}
+  .hmi-library button {width:100%}
+  .hmi-library section+section {border-left:0}
+  .display-studio .studio-artboard {grid-template-rows:auto auto clamp(202px,33vh,370px) auto}
+}

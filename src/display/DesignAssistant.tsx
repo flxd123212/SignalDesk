@@ -5,6 +5,7 @@ import { panelFor } from '../../shared/display-scene.mjs';
 import { hotspots, makeLayer, paint, type Scene } from './scene';
 
 const skills = [
+  { key: 'dashboard', name: '联动仪表', icon: Grid2X2 },
   { key: 'menu', name: '多级菜单', icon: Grid2X2 }, { key: 'switch', name: '状态切换', icon: ToggleLeft },
   { key: 'image', name: '图像热区', icon: ImagePlus }, { key: 'model', name: '自然语言', icon: Bot },
 ] as const;
@@ -64,7 +65,7 @@ export function DesignAssistant({scene,current,deviceId,root,close,apply}: Props
     <header><Sparkles size={19}/><h2>界面设计助手</h2><button title="关闭设计助手" onClick={close}><X size={17}/></button></header>
     <div className="hmi-assistant-body"><nav aria-label="设计技能">{skills.map(({key,name,icon:Icon})=><button key={key} aria-pressed={skill===key} disabled={busy} onClick={()=>{setSkill(key);setDraft(null);setError('');setPrompt('');}}><Icon size={17}/>{name}</button>)}</nav>
       <section><label>{skill==='model'?'设计需求':skill==='image'?'图像来源':'界面标题'}{skill==='image'?<span>{scene.pages[current].name} · {scene.pages[current].frames.length} 帧</span>:<textarea value={prompt} maxLength={skill==='model'?900:40} disabled={busy} onChange={e=>{setPrompt(e.target.value);setDraft(null);}} placeholder={skill==='model'?'例如：温控面板，首页显示温度，点击启动进入运行页。':'使用默认标题'}/>}</label>
-      <p>{skill==='model'?'需求和屏幕规格将发送给当前配置的模型。':skill==='image'?'从底图首帧提取矩形热区，为每个热区生成详情页和返回按钮。':skill==='switch'?'待机和运行两页，按钮绑定 START、STOP 串口事件。':'菜单、状态和设置三页，带导航和返回按钮。'}</p>
+      <p>{skill==='model'?'需求和屏幕规格将发送给当前配置的模型。':skill==='image'?'从底图首帧提取矩形热区，为每个热区生成详情页和返回按钮。':skill==='dashboard'?'双页仪表 · CH1 仪表、曲线与设定值联动，CH2 状态，CH3 电量。':skill==='switch'?'待机和运行两页，按钮绑定 START、STOP 串口事件。':'菜单、状态和设置三页，带导航和返回按钮。'}</p>
       <button className="quiet-button" disabled={busy} onClick={generate}>{busy?<LoaderCircle className="spin" size={15}/>:<LayoutTemplate size={15}/>}生成草案</button>
       {error && <p role="alert">{error}</p>}{draft && <div className="hmi-draft"><Thumbnail scene={draft} index={preview}/><select aria-label="草案页面" value={preview} onChange={e=>setPreview(+e.target.value)}>{draft.pages.map((pg,i)=>(i>=scene.pages.length || i===entry) && <option key={i} value={i}>{pg.name}</option>)}</select><label className="checkbox"><input type="checkbox" checked={boot} onChange={e=>setBoot(e.target.checked)}/>将草案首页设为开机页</label></div>}</section></div>
     <footer><span>{draft ? `新增 ${draft.pages.length-scene.pages.length} 页` : panelFor(scene.profile).driver}</span><button className="primary" disabled={!draft || busy} onClick={accept}><Check size={14}/>应用到设计</button></footer>
